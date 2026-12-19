@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gravity weigh-in</title>
+<meta name="claude:search" content="An interactive physical science simulation where a student enters their mass and weighs themselves on the Moon, Mars, Earth and Jupiter. A dial shows weight in newtons, a table compares all four worlds, and a worked Newton's law of gravitation calculation (F = G m1 m2 / r squared) uses the student's own numbers. A clean classroom tool, also called a weight on other planets calculator.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+  :root {
+    /* Layout: one centered column (max 880px). Mass + world picker on top, a dial with mass and weight
+       readouts, a comparison table, then the worked equation. The selected world's color is the only accent. */
+    --bg: #edf0f5;
+    --surface: #ffffff;
+    --ink: #122033;
+    --muted: #58667a;
+    --line: #d3dae4;
+    --soft: #e7ecf3;
+    --danger: #b3261e;
+    --moon: #6f7884;
+    --mars: #c4452d;
+    --earth: #2b72bd;
+    --jupiter: #c27a22;
+    --planet: var(--earth);
+    --display: "Space Grotesk", system-ui, sans-serif;
+    --body: "Inter", system-ui, sans-serif;
+    --radius: 14px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0d1520; --surface: #152030; --ink: #e8eef6; --muted: #9aaabe; --line: #27364a; --soft: #1c2a3b;
+      --danger: #ff9a92;
+      --moon: #9aa3af; --mars: #e0674c; --earth: #5aa0e6; --jupiter: #e0a04e;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0d1520; --surface: #152030; --ink: #e8eef6; --muted: #9aaabe; --line: #27364a; --soft: #1c2a3b;
+    --danger: #ff9a92;
+    --moon: #9aa3af; --mars: #e0674c; --earth: #5aa0e6; --jupiter: #e0a04e;
+    color-scheme: dark;
+  }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 16px/1.5 var(--body);
+    padding-block: 28px 44px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .app { max-width: 880px; margin-inline: auto; display: grid; gap: 16px; }
+  .app[data-body="moon"] { --planet: var(--moon); }
+  .app[data-body="mars"] { --planet: var(--mars); }
+  .app[data-body="earth"] { --planet: var(--earth); }
+  .app[data-body="jupiter"] { --planet: var(--jupiter); }
+
+  h1 { font: 700 30px/1.15 var(--display); margin: 0 0 8px; text-wrap: balance; }
+  h2 { font: 700 18px/1.2 var(--display); margin: 0 0 14px; }
+  .lede { margin: 0; color: var(--muted); max-width: 60ch; }
+
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; min-width: 0; }
+  .label {
+    display: block; padding: 0; margin: 0 0 8px;
+    font: 600 12px/1.2 var(--body); letter-spacing: .07em; text-transform: uppercase; color: var(--muted);
+  }
+
+  /* controls */
+  .controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 24px; }
+  fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+  .massrow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .massrow input[type="number"] {
+    width: 112px; box-sizing: border-box; padding: 6px 12px;
+    font: 700 28px/1.3 var(--display); font-variant-numeric: tabular-nums;
+    color: var(--ink); background: var(--bg); border: 1.5px solid var(--line); border-radius: 10px;
+  }
+  .massrow input[type="number"]:focus-visible { outline: 2px solid var(--planet); outline-offset: 2px; }
+  .seg { display: inline-flex; border: 1.5px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .seg label { position: relative; cursor: pointer; display: block; }
+  .seg input { position: absolute; opacity: 0; pointer-events: none; }
+  .seg span { display: block; padding: 10px 14px; font: 600 14px/1 var(--body); color: var(--muted); }
+  .seg input:checked + span { background: var(--ink); color: var(--surface); }
+  .seg input:focus-visible + span { outline: 2px solid var(--planet); outline-offset: -3px; }
+  .hint { margin: 8px 0 0; font-size: 13px; color: var(--muted); min-height: 1.4em; }
+  .hint.bad { color: var(--danger); }
+
+  .worlds { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .world {
+    position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px;
+    padding: 12px 6px 10px; cursor: pointer;
+    border: 1.5px solid var(--line); border-radius: 12px; background: var(--surface);
+    transition: border-color .15s, background-color .15s;
+  }
+  .world:hover { border-color: var(--w); }
+  .world:has(input:checked) { border-color: var(--w); background: color-mix(in srgb, var(--w) 10%, var(--surface)); }
+  .world input { position: absolute; opacity: 0; pointer-events: none; }
+  .disk {
+    --sphere: radial-gradient(circle at 34% 30%, color-mix(in srgb, var(--w) 55%, #fff) 0, var(--w) 60%, color-mix(in srgb, var(--w) 75%, #000) 100%);
+    width: 38px; height: 38px; border-radius: 50%; background: var(--sphere);
+  }
+  .disk-jupiter {
+    background: repeating-linear-gradient(180deg, transparent 0 5px, rgba(255,255,255,.28) 5px 8px), var(--sphere);
+  }
+  .world input:checked + .disk { box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--w); }
+  .world input:focus-visible + .disk { outline: 2px solid var(--ink); outline-offset: 7px; }
+  .wname { font: 500 14px/1 var(--body); }
+  .world:has(input:checked) .wname { font-weight: 600; }
+
+  /* stage */
+  .stage { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 20px 28px; align-items: center; }
+  #dial { width: 100%; max-width: 400px; height: auto; margin-inline: auto; display: block; }
+  .track { stroke: var(--soft); fill: none; }
+  .tick { stroke: var(--muted); fill: none; }
+  .tlabel { fill: var(--muted); font: 500 11px var(--body); }
+  .unit { fill: var(--muted); font: 500 12px var(--body); }
+  .earthtri { fill: var(--ink); }
+  .earthlbl { fill: var(--ink); font: 600 11px var(--body); }
+  #needle { transform-origin: 160px 165px; transform: rotate(-120deg); transition: transform .85s cubic-bezier(.2, .9, .25, 1.1); }
+  .needle-body { fill: var(--planet); }
+  .hub { fill: var(--planet); }
+  .hub-dot { fill: var(--surface); }
+
+  .readouts { display: grid; gap: 18px; min-width: 0; }
+  .stat { border-top: 3px solid var(--line); padding-top: 8px; }
+  .stat.weight { border-top-color: var(--planet); }
+  .stat .v { font: 700 46px/1.05 var(--display); font-variant-numeric: tabular-nums; margin: 2px 0 4px; }
+  .stat .v small { font: 500 20px var(--display); color: var(--muted); margin-left: 4px; }
+  .stat .n { font-size: 14px; color: var(--muted); }
+  .insight { grid-column: 1 / -1; margin: 0; padding-top: 16px; border-top: 1px solid var(--line); max-width: 72ch; }
+
+  /* table */
+  .tablewrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; min-width: 440px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 10px 12px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  tr:last-child th, tr:last-child td { border-bottom: 0; }
+  thead th { font: 600 14px var(--display); }
+  tbody th { text-align: left; color: var(--muted); font-weight: 500; }
+  td.sel, th.sel { background: color-mix(in srgb, var(--planet) 13%, transparent); }
+  tr.massrow-t td { font-weight: 600; }
+
+  /* math */
+  .legend { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 14px; margin: 0 0 20px; font-size: 14px; }
+  .legend dt { font-family: var(--display); font-size: 16px; text-align: right; }
+  .legend dd { margin: 0; color: var(--muted); }
+  .steps { list-style: none; counter-reset: s; padding: 0; margin: 0; display: grid; gap: 18px; }
+  .steps li { counter-increment: s; position: relative; padding-left: 36px; min-width: 0; }
+  .steps li::before {
+    content: counter(s); position: absolute; left: 0; top: 0; width: 24px; height: 24px; border-radius: 50%;
+    background: var(--soft); font: 600 13px/24px var(--display); text-align: center;
+  }
+  .steps p { margin: 0 0 6px; font-size: 15px; }
+  .steps .aside { color: var(--muted); font-size: 13px; }
+  .eq { font-size: 18px; display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; overflow-x: auto; padding: 4px 0; white-space: nowrap; }
+  .eq + .eq { margin-top: 4px; }
+  .frac { display: inline-flex; flex-direction: column; align-items: center; text-align: center; }
+  .frac > span { padding: 0 6px; }
+  .frac > span:first-child { border-bottom: 1.5px solid currentColor; padding-bottom: 3px; }
+  .frac > span:last-child { padding-top: 3px; }
+  sup, sub { line-height: 0; font-size: .7em; }
+  .foot { margin: 18px 0 0; font-size: 12px; color: var(--muted); }
+
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  @media (max-width: 700px) {
+    .controls, .stage { grid-template-columns: minmax(0, 1fr); }
+    h1 { font-size: 25px; }
+    .eq { font-size: 16px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #needle, .world { transition: none; }
+  }
+</style>
+
+</head>
+<body>
+<main class="app" id="app" data-body="mars">
+  <header>
+    <h1>Weigh yourself on other worlds</h1>
+    <p class="lede">Mass is how much matter you are made of. Weight is how hard a world pulls on that matter. Pick a world and watch which one changes.</p>
+  </header>
+
+  <section class="card controls">
+    <div>
+      <label class="label" for="massInput" id="massLabel">Your mass (kg)</label>
+      <div class="massrow">
+        <input id="massInput" type="number" inputmode="decimal" min="1" max="300" step="0.5" value="45">
+        <div class="seg" role="radiogroup" aria-label="Unit">
+          <label><input type="radio" name="unit" value="kg" checked><span>kg</span></label>
+          <label><input type="radio" name="unit" value="lb"><span>lb</span></label>
+        </div>
+      </div>
+      <p class="hint" id="hint"></p>
+    </div>
+    <fieldset>
+      <legend class="label">Where are you standing?</legend>
+      <div class="worlds" id="worlds"></div>
+    </fieldset>
+  </section>
+
+  <section class="card stage" aria-label="Scale">
+    <svg id="dial" viewBox="0 0 320 240" role="img" aria-label="Scale dial showing your weight in newtons">
+      <path id="track" class="track" stroke-width="14" stroke-linecap="round"></path>
+      <g id="ticks"></g>
+      <g id="earthMark"></g>
+      <text x="160" y="205" text-anchor="middle" class="unit">newtons (N)</text>
+      <g id="needle">
+        <polygon class="needle-body" points="156,170 164,170 160,52"></polygon>
+        <circle class="hub" cx="160" cy="165" r="10"></circle>
+        <circle class="hub-dot" cx="160" cy="165" r="3.5"></circle>
+      </g>
+    </svg>
+    <div class="readouts">
+      <div class="stat">
+        <span class="label">Mass</span>
+        <div class="v"><span id="mValue">45</span><small>kg</small></div>
+        <div class="n">The same on every world</div>
+      </div>
+      <div class="stat weight">
+        <span class="label" id="wLabel">Weight on Mars</span>
+        <div class="v"><span id="wValue">0.0</span><small>N</small></div>
+        <div class="n" id="wNote"></div>
+      </div>
+    </div>
+    <p class="insight" id="insight"></p>
+  </section>
+
+  <section class="card">
+    <h2>Your numbers on every world</h2>
+    <div class="tablewrap"><table id="tbl"></table></div>
+  </section>
+
+  <section class="card">
+    <h2>The math, with your numbers</h2>
+    <dl class="legend" id="legend"></dl>
+    <ol class="steps" id="steps"></ol>
+    <p class="foot">Planet data from NASA planetary fact sheets. Jupiter has no solid surface, so its radius is measured to the cloud tops.</p>
+  </section>
+
+  <div class="sr" id="sr" aria-live="polite"></div>
+</main>
+
+<script>
+(function () {
+  var Gval = 6.674e-11, LB = 0.45359237, NLB = 4.4482216;
+  var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var $ = function (id) { return document.getElementById(id); };
+
+  var BODIES = [
+    { id: 'moon',    name: 'Moon',    M: [7.342, 22], r: [1.7374, 6] },
+    { id: 'mars',    name: 'Mars',    M: [6.417, 23], r: [3.3895, 6] },
+    { id: 'earth',   name: 'Earth',   M: [5.972, 24], r: [6.371, 6] },
+    { id: 'jupiter', name: 'Jupiter', M: [1.898, 27], r: [7.1492, 7] }
+  ];
+  BODIES.forEach(function (b) {
+    b.Mkg = b.M[0] * Math.pow(10, b.M[1]);
+    b.rm = b.r[0] * Math.pow(10, b.r[1]);
+    b.g = Gval * b.Mkg / (b.rm * b.rm);
+  });
+  var EARTH = BODIES[2];
+
+  var state = { unit: 'kg', mass: 45, body: 'mars' };
+
+  var nf = function (n, d) {
+    d = d === undefined ? 1 : d;
+    return n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+  };
+  var fmtMass = function (n) { var s = n.toFixed(1); return s.slice(-2) === '.0' ? s.slice(0, -2) : s; };
+  var fm = function (x) { return x >= 100 ? String(Math.round(x)) : String(parseFloat(x.toPrecision(3))); };
+  var sci = function (m, e) { return m + '×10<sup>' + (e < 0 ? '−' : '') + Math.abs(e) + '</sup>'; };
+  var frac = function (a, b) { return '<span class="frac"><span>' + a + '</span><span>' + b + '</span></span>'; };
+  var placeOf = function (b) { return b.id === 'moon' ? 'the Moon' : b.name; };
+  var cap = function (s) { return s.charAt(0).toUpperCase() + s.slice(1); };
+
+  /* ---------- dial geometry ---------- */
+  var CX = 160, CY = 165, R = 118, A0 = -120, SPAN = 240;
+  var pt = function (deg, r) { var a = deg * Math.PI / 180; return [CX + r * Math.sin(a), CY - r * Math.cos(a)]; };
+  var p0 = pt(A0, R), p1 = pt(A0 + SPAN, R);
+  $('track').setAttribute('d', 'M ' + p0[0].toFixed(2) + ' ' + p0[1].toFixed(2) + ' A ' + R + ' ' + R + ' 0 1 1 ' + p1[0].toFixed(2) + ' ' + p1[1].toFixed(2));
+
+  function niceScale(raw) {
+    var steps = [5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000];
+    for (var i = 0; i < steps.length; i++) {
+      if (raw / steps[i] <= 6) return { step: steps[i], max: Math.ceil(raw / steps[i]) * steps[i] };
+    }
+    return { step: 10000, max: Math.ceil(raw / 10000) * 10000 };
+  }
+
+  function drawTicks(step, max) {
+    var out = '', n = (max / step) * 5;
+    for (var i = 0; i <= n; i++) {
+      var v = i * step / 5, deg = A0 + SPAN * v / max, major = i % 5 === 0;
+      var a = pt(deg, R - 9), b = pt(deg, R - (major ? 21 : 14));
+      out += '<line class="tick" stroke-width="' + (major ? 1.8 : 1) + '" x1="' + a[0].toFixed(2) + '" y1="' + a[1].toFixed(2) + '" x2="' + b[0].toFixed(2) + '" y2="' + b[1].toFixed(2) + '"></line>';
+      if (major) {
+        var t = pt(deg, R - 35);
+        out += '<text class="tlabel" text-anchor="middle" dominant-baseline="middle" x="' + t[0].toFixed(2) + '" y="' + t[1].toFixed(2) + '">' + nf(v, 0) + '</text>';
+      }
+    }
+    $('ticks').innerHTML = out;
+  }
+
+  function drawEarth(frac01) {
+    var deg = A0 + SPAN * frac01, l = pt(deg, R + 31);
+    $('earthMark').innerHTML =
+      '<polygon class="earthtri" transform="rotate(' + deg.toFixed(2) + ' ' + CX + ' ' + CY + ')" points="' + (CX - 5) + ',' + (CY - R - 19) + ' ' + (CX + 5) + ',' + (CY - R - 19) + ' ' + CX + ',' + (CY - R - 10) + '"></polygon>' +
+      '<text class="earthlbl" text-anchor="middle" dominant-baseline="middle" x="' + l[0].toFixed(2) + '" y="' + l[1].toFixed(2) + '">Earth</text>';
+  }
+
+  var firstNeedle = true;
+  function setNeedle(deg) {
+    var apply = function () { $('needle').style.transform = 'rotate(' + deg.toFixed(2) + 'deg)'; };
+    if (firstNeedle) {
+      firstNeedle = false;
+      requestAnimationFrame(function () { requestAnimationFrame(apply); });
+    } else apply();
+  }
+
+  /* ---------- animated number ---------- */
+  var shownW = 0, raf = 0;
+  function setWeight(w) {
+    var el = $('wValue');
+    cancelAnimationFrame(raf);
+    if (reduce) { shownW = w; el.textContent = nf(w); return; }
+    var from = shownW, t0 = performance.now(), dur = 650;
+    var tick = function (t) {
+      var p = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - p, 3);
+      shownW = from + (w - from) * e;
+      el.textContent = nf(shownW);
+      if (p < 1) raf = requestAnimationFrame(tick); else { shownW = w; el.textContent = nf(w); }
+    };
+    raf = requestAnimationFrame(tick);
+  }
+
+  /* ---------- build world picker ---------- */
+  BODIES.forEach(function (b) {
+    var l = document.createElement('label');
+    l.className = 'world';
+    l.style.setProperty('--w', 'var(--' + b.id + ')');
+    l.innerHTML = '<input type="radio" name="world" value="' + b.id + '"' + (b.id === state.body ? ' checked' : '') + '>' +
+      '<span class="disk disk-' + b.id + '"></span><span class="wname">' + b.name + '</span>';
+    $('worlds').appendChild(l);
+  });
+
+  /* ---------- render ---------- */
+  function render() {
+    var b = BODIES.filter(function (x) { return x.id === state.body; })[0];
+    var m = state.mass, W = m * b.g, We = m * EARTH.g, place = placeOf(b);
+    var gr = b.g / EARTH.g, pct = Math.round(gr * 100);
+    var mTxt = fmtMass(m), gTxt = b.g.toFixed(3), WTxt = nf(W, 1);
+
+    $('app').dataset.body = b.id;
+
+    var sc = niceScale(m * 26);
+    drawTicks(sc.step, sc.max);
+    drawEarth(We / sc.max);
+    setNeedle(A0 + SPAN * W / sc.max);
+
+    $('mValue').textContent = mTxt;
+    $('wLabel').textContent = 'Weight on ' + place;
+    setWeight(W);
+    $('wNote').textContent = b.id === 'earth'
+      ? 'about ' + nf(W / NLB) + ' lb · your normal weight'
+      : 'about ' + nf(W / NLB) + ' lb · ' + pct + '% of your Earth weight';
+
+    if (b.id === 'earth') {
+      $('insight').textContent = 'This is the gravity you live in: about ' + nf(EARTH.g) + ' N of pull on every kilogram. Choose another world to see your weight change while your mass stays at ' + mTxt + ' kg.';
+    } else {
+      $('insight').textContent = cap(place) + ' has ' + fm(b.Mkg / EARTH.Mkg) + '× Earth’s mass and ' + fm(b.rm / EARTH.rm) +
+        '× Earth’s radius. More mass raises the pull, and a larger radius lowers it (r is squared), so surface gravity is ' + fm(gr) +
+        '× Earth’s. Your mass is still ' + mTxt + ' kg, but your weight is ' + pct + '% of your Earth weight.';
+    }
+
+    /* table */
+    var head = '<thead><tr><th></th>', r1 = '<tr><th scope="row">Gravity, g (N/kg)</th>', r2 = '<tr class="massrow-t"><th scope="row">Your mass (kg)</th>', r3 = '<tr><th scope="row">Your weight (N)</th>';
+    BODIES.forEach(function (x) {
+      var s = x.id === b.id ? ' class="sel"' : '';
+      head += '<th scope="col"' + s + '>' + x.name + '</th>';
+      r1 += '<td' + s + '>' + x.g.toFixed(2) + '</td>';
+      r2 += '<td' + s + '>' + mTxt + '</td>';
+      r3 += '<td' + s + '>' + nf(m * x.g, 1) + '</td>';
+    });
+    $('tbl').innerHTML = head + '</tr></thead><tbody>' + r1 + '</tr>' + r2 + '</tr>' + r3 + '</tr></tbody>';
+
+    /* math */
+    var G = sci(6.674, -11);
+    $('legend').innerHTML =
+      '<dt><i>G</i></dt><dd>' + G + ' N·m²/kg², the gravity constant (same everywhere)</dd>' +
+      '<dt><i>m</i><sub>1</sub></dt><dd>your mass, ' + mTxt + ' kg</dd>' +
+      '<dt><i>m</i><sub>2</sub></dt><dd>mass of ' + place + ', ' + sci(b.M[0], b.M[1]) + ' kg</dd>' +
+      '<dt><i>r</i></dt><dd>distance from the center of ' + place + (b.id === 'jupiter' ? ' to its cloud tops' : ' to its surface') + ', ' + sci(b.r[0], b.r[1]) + ' m</dd>';
+
+    var rr = '(' + sci(b.r[0], b.r[1]) + ')<sup>2</sup>';
+    $('steps').innerHTML =
+      '<li><p>Newton’s law of gravitation. Two masses pull on each other with a force that depends on both masses and on the distance between their centers.</p>' +
+        '<div class="eq"><i>F</i> = ' + frac('<i>G</i> · <i>m</i><sub>1</sub> · <i>m</i><sub>2</sub>', '<i>r</i><sup>2</sup>') + '</div></li>' +
+      '<li><p>Put in the numbers for you and ' + place + '.</p>' +
+        '<div class="eq"><i>F</i> = ' + frac('(' + G + ') × (' + mTxt + ') × (' + sci(b.M[0], b.M[1]) + ')', rr) + ' ≈ <b>' + WTxt + ' N</b></div></li>' +
+      '<li><p>Pull your mass out front. What is left is the pull on each kilogram, called <i>g</i>. It depends only on the world, never on you.</p>' +
+        '<div class="eq"><i>F</i> = <i>m</i><sub>1</sub> × ' + frac('<i>G</i> · <i>m</i><sub>2</sub>', '<i>r</i><sup>2</sup>') + ' = <i>m</i><sub>1</sub> × <i>g</i></div>' +
+        '<div class="eq"><i>g</i> = ' + frac('(' + G + ') × (' + sci(b.M[0], b.M[1]) + ')', rr) + ' ≈ <b>' + gTxt + ' N/kg</b></div>' +
+        '<p class="aside">N/kg is the same unit as m/s².</p></li>' +
+      '<li><p>Weight is this force. Your mass stays put; only <i>g</i> changes from world to world.</p>' +
+        '<div class="eq"><i>W</i> = <i>m</i><sub>1</sub> × <i>g</i> = ' + mTxt + ' kg × ' + gTxt + ' N/kg ≈ <b>' + WTxt + ' N</b></div></li>';
+
+    $('sr').textContent = 'On ' + place + ' your weight is ' + WTxt + ' newtons. Your mass is ' + mTxt + ' kilograms.';
+  }
+
+  /* ---------- input handling ---------- */
+  var input = $('massInput'), hint = $('hint');
+
+  function defaultHint() {
+    hint.classList.remove('bad');
+    hint.textContent = state.unit === 'kg'
+      ? 'Not sure? Divide your weight in pounds by 2.2.'
+      : 'That is a mass of ' + fmtMass(state.mass) + ' kg.';
+  }
+
+  input.addEventListener('input', function () {
+    var v = parseFloat(input.value);
+    var kg = state.unit === 'kg' ? v : v * LB;
+    if (!(kg >= 1 && kg <= 300)) {
+      hint.classList.add('bad');
+      hint.textContent = state.unit === 'kg' ? 'Enter a mass from 1 to 300 kg.' : 'Enter a weight from 3 to 660 lb.';
+      return;
+    }
+    state.mass = kg;
+    defaultHint();
+    render();
+  });
+
+  document.querySelectorAll('input[name="unit"]').forEach(function (r) {
+    r.addEventListener('change', function () {
+      if (!r.checked) return;
+      state.unit = r.value;
+      if (state.unit === 'kg') {
+        $('massLabel').textContent = 'Your mass (kg)';
+        input.min = 1; input.max = 300; input.step = 0.5;
+        input.value = fmtMass(state.mass);
+      } else {
+        $('massLabel').textContent = 'Your weight on Earth (lb)';
+        input.min = 3; input.max = 660; input.step = 1;
+        input.value = Math.round(state.mass / LB);
+      }
+      defaultHint();
+    });
+  });
+
+  document.querySelectorAll('input[name="world"]').forEach(function (r) {
+    r.addEventListener('change', function () {
+      if (!r.checked) return;
+      state.body = r.value;
+      render();
+    });
+  });
+
+  defaultHint();
+  render();
+})();
+</script>
+</body>
+</html>
